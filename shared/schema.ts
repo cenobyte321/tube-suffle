@@ -41,8 +41,19 @@ export const channelUrlSchema = z.object({
   }, "Must be a valid YouTube URL"),
 });
 
+export const videoFiltersSchema = z.object({
+  minDuration: z.number().optional(), // in seconds
+  maxDuration: z.number().optional(), // in seconds
+  minViews: z.number().optional(),
+  maxViews: z.number().optional(),
+  dateFrom: z.string().optional(), // ISO date string
+  dateTo: z.string().optional(), // ISO date string
+  searchQuery: z.string().optional(), // search within title/description
+});
+
 export type InsertChannel = z.infer<typeof insertChannelSchema>;
 export type InsertVideo = z.infer<typeof insertVideoSchema>;
 export type Channel = typeof channels.$inferSelect;
 export type Video = typeof videos.$inferSelect;
 export type ChannelUrlInput = z.infer<typeof channelUrlSchema>;
+export type VideoFilters = z.infer<typeof videoFiltersSchema>;

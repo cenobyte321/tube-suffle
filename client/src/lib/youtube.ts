@@ -59,3 +59,64 @@ export const validateYouTubeChannelUrl = (url: string): boolean => {
 
   return patterns.some(pattern => pattern.test(url));
 };
+
+export const parseYouTubeDuration = (duration: string): number => {
+  if (!duration) return 0;
+  
+  // YouTube duration format: PT4M13S (4 minutes 13 seconds)
+  const match = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!match) return 0;
+  
+  const hours = parseInt(match[1] || '0', 10);
+  const minutes = parseInt(match[2] || '0', 10);
+  const seconds = parseInt(match[3] || '0', 10);
+  
+  return hours * 3600 + minutes * 60 + seconds;
+};
+
+export const formatDurationFromSeconds = (totalSeconds: number): string => {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  }
+
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+};
+
+export const filterVideos = (videos: any[], filters: any): any[] => {
+  return videos.filter(video => {
+    // Search filter
+    if (filters.searchQuery) {
+      const query = filters.searchQuery.toLowerCase();
+      const titleMatch = video.title?.toLowerCase().includes(query);
+      const descMatch = video.description?.toLowerCase().includes(query);
+      if (!titleMatch && !descMatch) return false;
+    }
+
+    // Duration filter
+    if (filters.minDuration !== undefined || filters.maxDuration !== undefined) {
+      const durationSeconds = parseYouTubeDuration(video.duration || '');
+      if (filters.minDuration !== undefined && durationSeconds < filters.minDuration) return false;
+      if (filters.maxDuration !== undefined && durationSeconds > filters.maxDuration) return false;
+    }
+
+    // View count filter
+    if (filters.minViews !== undefined || filters.maxViews !== undefined) {
+      const views = parseInt(video.viewCount || '0', 10);
+      if (filters.minViews !== undefined && views < filters.minViews) return false;
+      if (filters.maxViews !== undefined && views > filters.maxViews) return false;
+    }
+
+    // Date filter
+    if (filters.dateFrom || filters.dateTo) {
+      const publishedDate = new Date(video.publishedAt || '');
+      if (filters.dateFrom && publishedDate < new Date(filters.dateFrom)) return false;
+      if (filters.dateTo && publishedDate > new Date(filters.dateTo)) return false;
+    }
+
+    return true;
+  });
+};

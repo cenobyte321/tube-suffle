@@ -1,23 +1,32 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChannelInput } from '@/components/channel-input';
 import { VideoPlayer } from '@/components/video-player';
 import { VideoQueue } from '@/components/video-queue';
+import { VideoFiltersComponent } from '@/components/video-filters';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { ChannelVideosResponse, YouTubeVideo } from '@/types/youtube';
-import { shuffleArray } from '@/lib/youtube';
+import { shuffleArray, filterVideos } from '@/lib/youtube';
+import { VideoFilters } from '@shared/schema';
 import { Shuffle, List } from 'lucide-react';
 
 export default function Home() {
   const [channelId, setChannelId] = useState<string | null>(null);
+  const [allVideos, setAllVideos] = useState<YouTubeVideo[]>([]);
   const [videoQueue, setVideoQueue] = useState<YouTubeVideo[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [autoPlay, setAutoPlay] = useState(true);
   const [isQueueVisible, setIsQueueVisible] = useState(true);
+  const [filters, setFilters] = useState<VideoFilters>({});
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Apply filters to videos
+  const filteredVideos = useMemo(() => {
+    return filterVideos(allVideos, filters);
+  }, [allVideos, filters]);
 
   const fetchChannelMutation = useMutation({
     mutationFn: async (url: string) => {
@@ -26,7 +35,9 @@ export default function Home() {
     },
     onSuccess: (data) => {
       setChannelId(data.channel.channelId);
-      const shuffled = shuffleArray(data.videos);
+      setAllVideos(data.videos);
+      const filtered = filterVideos(data.videos, filters);
+      const shuffled = shuffleArray(filtered);
       setVideoQueue(shuffled);
       setCurrentIndex(0);
       toast({
@@ -45,6 +56,14 @@ export default function Home() {
 
   const handleChannelSubmit = (url: string) => {
     fetchChannelMutation.mutate(url);
+  };
+
+  const handleFiltersChange = (newFilters: VideoFilters) => {
+    setFilters(newFilters);
+    const filtered = filterVideos(allVideos, newFilters);
+    const shuffled = shuffleArray(filtered);
+    setVideoQueue(shuffled);
+    setCurrentIndex(0);
   };
 
   const handleVideoSelect = (index: number) => {
@@ -71,7 +90,8 @@ export default function Home() {
 
   const handleShuffle = () => {
     const currentVideo = videoQueue[currentIndex];
-    const shuffled = shuffleArray(videoQueue);
+    const filtered = filterVideos(allVideos, filters);
+    const shuffled = shuffleArray(filtered);
     const newIndex = shuffled.findIndex(video => video.id === currentVideo?.id);
     setVideoQueue(shuffled);
     setCurrentIndex(newIndex >= 0 ? newIndex : 0);
@@ -138,6 +158,15 @@ export default function Home() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto p-4 lg:p-6">
+        {/* Video Filters */}
+        {allVideos.length > 0 && (
+          <VideoFiltersComponent
+            onFiltersChange={handleFiltersChange}
+            totalVideos={allVideos.length}
+            filteredVideos={filteredVideos.length}
+          />
+        )}
+
         <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
           {/* Video Player */}
           <VideoPlayer

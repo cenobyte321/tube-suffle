@@ -55,17 +55,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Fetch all videos from the channel
       const videos = await getAllChannelVideos(channelData.id);
       
+      // Get detailed video information including duration and view count
+      const detailedVideos = await getVideoDetails(videos.map(v => v.id.videoId));
+      
       // Store videos in storage
-      const videoData = videos.map(video => ({
-        videoId: video.id.videoId,
-        channelId: channelData.id,
-        title: video.snippet.title,
-        description: video.snippet.description,
-        thumbnailUrl: video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url,
-        duration: '', // Will be populated by video details API if needed
-        viewCount: '',
-        publishedAt: video.snippet.publishedAt,
-      }));
+      const videoData = videos.map(video => {
+        const details = detailedVideos.find(d => d.id === video.id.videoId);
+        return {
+          videoId: video.id.videoId,
+          channelId: channelData.id,
+          title: video.snippet.title,
+          description: video.snippet.description,
+          thumbnailUrl: video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url,
+          duration: details?.contentDetails?.duration || null,
+          viewCount: details?.statistics?.viewCount || null,
+          publishedAt: video.snippet.publishedAt,
+        };
+      });
 
       await storage.createVideos(videoData);
 
@@ -193,4 +199,25 @@ async function getAllChannelVideos(channelId: string) {
   } while (nextPageToken);
 
   return videos;
+}
+
+async function getVideoDetails(videoIds: string[]) {
+  const details: any[] = [];
+  
+  // YouTube API allows up to 50 video IDs per request
+  for (let i = 0; i < videoIds.length; i += 50) {
+    const batch = videoIds.slice(i, i + 50);
+    const url = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,statistics&id=${batch.join(',')}&key=${YOUTUBE_API_KEY}`;
+    
+    const response = await fetch(url);
+    
+    if (!response.ok) {
+      throw new Error(`YouTube API error: ${response.statusText}`);
+    }
+    
+    const data = await response.json();
+    details.push(...data.items);
+  }
+  
+  return details;
 }
